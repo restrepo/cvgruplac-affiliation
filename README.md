@@ -1,8 +1,6 @@
-# cvgruplac-json
+# cvgruplac-affiliation
 
-[![CI](https://github.com/restrepo/cvgruplac-json/actions/workflows/ci.yml/badge.svg)](https://github.com/restrepo/cvgruplac-json/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/cvgruplac-json.svg)](https://pypi.org/project/cvgruplac-json/)
-[![Python](https://img.shields.io/pypi/pyversions/cvgruplac-json.svg)](https://pypi.org/project/cvgruplac-json/)
+[![CI](https://github.com/restrepo/cvgruplac-affiliation/actions/workflows/ci.yml/badge.svg)](https://github.com/restrepo/cvgruplac-affiliation/actions/workflows/ci.yml)
 
 Une los JSON de [cvlac-json](https://github.com/restrepo/cvlac-json) (el CvLAC de una persona) y de
 [gruplac-json](https://github.com/restrepo/gruplac-json) (el GrupLAC de un grupo) de Minciencias: cada producto de
@@ -12,16 +10,55 @@ apunta al mismo producto en el CV de cada integrante que lo firmó, y al revés.
 No descarga nada ni llama a ninguna API: lee los JSON que ya escribieron los dos paquetes y escribe copias unidas,
 sin tocar los originales. Solo usa la biblioteca estándar.
 
+## Resolución de afiliaciones institucionales
+
+Este repositorio independiente extiende [cvgruplac-json](https://github.com/restrepo/cvgruplac-json)
+con un algoritmo reproducible de atribución institucional por autor y producto, sin
+modificar los identificadores ni los JSON originales.
+
+**[Documentación técnica del algoritmo (English)](docs/affiliation-algorithm.md)**:
+especificación de evidencia, condiciones de pertenencia, coincidencia por ROR/nombre,
+reglas de decisión, ejemplos, formato de salida, pruebas, validación y limitaciones.
+
+Resumen de las reglas, para cada grupo que reporta el producto y cuyo periodo de
+pertenencia del autor incluye el año de publicación:
+
+| Instituciones distintas del grupo | Decisión |
+| --- | --- |
+| Una | Se asigna esa institución, incluso si el CvLAC difiere. |
+| Varias y hay coincidencias con el CvLAC original | Se conserva la intersección (con enriquecimiento ROR cuando corresponde). |
+| Varias sin coincidencia, o ninguna | Se conservan las instituciones del CvLAC original. |
+| Varias y no hay evidencia original del CvLAC | Se marca la decisión como no resuelta; no se elige una institución arbitrariamente. |
+
+Cada grupo se evalúa contra el mismo CvLAC original; se conserva la unión de los
+resultados. Las afiliaciones a grupos de investigación se mantienen y la evidencia
+queda registrada en `record.authors[].affiliation_resolution`. Una lista explícitamente
+vacía del CvLAC no equivale a evidencia faltante. El aval se conserva como evidencia,
+no como filtro de exclusión.
+
+La validación dirigida del 19 de diciembre de 2026 (255 CvLAC, 103 GrupLAC) conservó
+los 242.840 productos y 389.688 ocurrencias de autores; las asignaciones institucionales
+pasaron de 430.904 a 281.178. No es una estimación de precisión nacional ni implica
+que la migración nacional haya concluido.
+
 ## Instalación
 
 ```bash
-pip install cvgruplac-json
+git clone https://github.com/restrepo/cvgruplac-affiliation.git
+cd cvgruplac-affiliation
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
 ```
+
+Esta variante mantiene los nombres del paquete Python (`cvgruplac_json`), de la
+distribución y del comando (`cvgruplac-json`). Instálela en un entorno separado;
+la distribución publicada en PyPI del proyecto original no garantiza incluir esta variante.
 
 ## Uso
 
 ```bash
-cvgruplac-json --cvlac cvlac/ --gruplac gruplac/ --out unidos/
+cvgruplac-json --cvlac cvlac/ --gruplac gruplac/ --out unidos/ --products
 cvgruplac-json --cvlac cvlac_udea/ cvlac_colombia/json/ --gruplac gruplac/json/ --out unidos/ --workers 4
 cvgruplac-json --gruplac gruplac_COL0008423.json --cvlac cvlac_0000707619.json --out unidos/
 cvgruplac-json --gruplac gruplac/ --out unidos/        # sin CvLAC: ids de CvLAC sin verificar
@@ -175,9 +212,9 @@ Escribe además `unidos/products.jsonl.gz`, con una línea por producto distinto
   coincidencia por ROR o por nombre normalizado. En los demás casos se conservan las instituciones originales
   del CvLAC. Cada grupo se evalúa por separado y se conserva la unión de los resultados y las afiliaciones
   a grupos de investigación. El campo `record.authors[].affiliation_resolution` registra la evidencia y la regla
-  aplicada. Cuando falta evidencia utilizable del CvLAC y hay varias instituciones candidatas, la atribución
-  queda pendiente. Se conserva la institución declarada de una tesis cuando la regla deja pendiente esta
-  atribución o el grupo carece de instituciones.
+  aplicada. Cuando no existe una lista original de afiliaciones del CvLAC y hay varias instituciones candidatas,
+  se marca la decisión como no resuelta. Se conserva la institución declarada de una tesis si falta la lista
+  original del CvLAC y todas las decisiones usan `cvlac_retained`. Véase la [especificación completa](docs/affiliation-algorithm.md).
 - **`possible_duplicates.jsonl.gz`**: grupos de líneas de personas distintas, de productos que ningún grupo lista,
   con el mismo título (20 letras o más), tipo y año, que no se unieron por no tener DOI en común. Pueden ser el
   mismo producto en dos CV o productos distintos con el mismo título; no se unen.
@@ -194,5 +231,6 @@ python -m pytest
 ruff check . && ruff format --check .
 ```
 
-Las versiones se publican en PyPI desde GitHub Actions al subir una etiqueta `v*`; ver
-[PUBLISHING.md](PUBLISHING.md) y [CHANGELOG.md](CHANGELOG.md).
+[PUBLISHING.md](PUBLISHING.md) y [CHANGELOG.md](CHANGELOG.md) son documentación heredada del proyecto original.
+Este repositorio independiente no anuncia una nueva distribución PyPI; no publique etiquetas
+de lanzamiento de esta variante sin revisar primero la configuración de publicación y el nombre del paquete.
